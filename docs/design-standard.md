@@ -27,6 +27,7 @@ The Android screens of ARTO are Material 3 in the colours of IBM's Carbon. The P
 - **Greeting**: Home, the desk display and the PC's Home greet the architect by name (`Profile.greeting`). On the desk it stands at the left, with the company or the motto under it, and the logo keeps the top right corner.
 - **Cards and icon buttons** have no background, border or elevation. Dividers and space set things apart, and tables have rules between their rows (`Table.java`).
 - **Icons for words**: an action that `Popup.sign` knows an icon for is shown as that icon alone, with its name on a long press and for a screen reader. Others keep their words, as do the answers to a question.
+- **Details are read first**: the profile and the details of a project, client, consultant, contractor, record or report open read-only. Edit unlocks them; Done, or leaving the page, locks them again. A new one opens ready to fill in. What is listed in a record or report, and its status, can always be added to or changed.
 - **Measurements** are typed on one screen: a table of the rows so far, then the description, then Nos, L, B and H, then what is being typed over the keys. Letters take the place of the numbers, at the same height, for the description.
 - **Menu**: the main places on a side panel (`SidePanel.java`), opened with the menu button at the right of the top bar. The page has the rest of the screen, down to its foot. The bar on top stays on every page. The logo stands alone at the top right of every page, over the bar.
 

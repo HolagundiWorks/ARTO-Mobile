@@ -180,12 +180,12 @@ final class Popup {
         android.widget.FrameLayout.LayoutParams at=new android.widget.FrameLayout.LayoutParams(-2,dp(activity,Md.TOUCH),Gravity.BOTTOM|Gravity.RIGHT); at.setMargins(edge,0,edge,dp(activity,4+Md.below)); room.addView(button,at); return room;
     }
     static final int UNDER=56;
-    /** Material's list item: an icon, a name over what it is, and what a tap does. */
+    /** Material's list item: an icon, a name over what it is, and what a tap does. Without one it is only read. */
     static LinearLayout item(Activity activity,String icon,String name,String about,Runnable click) {
         LinearLayout line=new LinearLayout(activity),words=new LinearLayout(activity); line.setGravity(Gravity.CENTER_VERTICAL); line.setMinimumHeight(dp(activity,Md.TOUCH)); line.setPadding(0,dp(activity,4),0,dp(activity,4)); words.setOrientation(LinearLayout.VERTICAL);
         if(!icon.isEmpty()) { android.widget.ImageView first=new android.widget.ImageView(activity); first.setImageDrawable(activity.getDrawable(activity.getResources().getIdentifier(icon,"drawable",activity.getPackageName()))); first.setColorFilter(Md.ON_SURFACE_VARIANT); LinearLayout.LayoutParams at=new LinearLayout.LayoutParams(dp(activity,Md.ICON),dp(activity,Md.ICON)); at.setMargins(0,0,dp(activity,12),0); line.addView(first,at); }
         words.addView(text(activity,name,Type.TITLE,Md.ON_SURFACE)); if(!about.isEmpty()) words.addView(text(activity,about,Type.BODY,Md.ON_SURFACE_VARIANT)); line.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-        line.setBackground(Md.press(activity,0)); line.setContentDescription(name+(about.isEmpty()?"":", "+about)); line.setOnClickListener(v->click.run()); return line;
+        line.setContentDescription(name+(about.isEmpty()?"":", "+about)); if(click!=null) { line.setBackground(Md.press(activity,0)); line.setOnClickListener(v->click.run()); } return line;
     }
     /** The name of a part of a page, over what is in it. Every page has them the same. */
     static TextView section(Activity activity,String name) {

@@ -41,7 +41,12 @@ final class SiteStore {
     void rememberUnit(boolean imperial) { data.edit().putBoolean("imperial",imperial).apply(); }
 
     private static String key(SiteFile file) { return file.measured()?SHEET+file.sheet:LIST+file.get("contract"); }
-    void save(SiteFile file) { data.edit().putString(key(file),file.text()).apply(); }
+    /** Notes when the measurements were last changed. Sending them is no change. */
+    void save(SiteFile file) {
+        String before=data.getString(key(file),""); boolean same=false; try { same=!before.isEmpty() && bare(SiteFile.read(before)).equals(bare(file)); } catch(IOException damaged) { Log.w("ARLU","Could not compare the measurements",damaged); }
+        if(!same || file.saved==0) file.saved=System.currentTimeMillis(); data.edit().putString(key(file),file.text()).apply();
+    }
+    static String bare(SiteFile file) { long sent=file.sent,saved=file.saved; String by=file.by; file.sent=file.saved=0; file.by=""; try { return file.text(); } finally { file.sent=sent; file.saved=saved; file.by=by; } }
     void delete(SiteFile file) { data.edit().remove(key(file)).remove(OF+file.sheet).apply(); }
 
     /** The project the measurements are kept under, by its id in the Directory; empty if under none. It stays on this phone and is not sent with them. */

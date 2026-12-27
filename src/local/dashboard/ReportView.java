@@ -64,12 +64,12 @@ final class ReportView extends LinearLayout {
 
     /** @param one null for a new one; the snag list is always the same */
     void open(Directory.Entry project,Report.Kind kind,Report one,boolean begin) {
-        this.project=project; closed=false; scroll=null; open=kind==Report.Kind.SNAGS?store.snags(project.id):one==null?store.begin(project.id,kind):store.find(one.id); if(open==null) open=store.begin(project.id,kind);
-        if(one==null && kind==Report.Kind.MINUTES) open.set("place",project.get("site")); draw(); if(begin && kind==Report.Kind.SNAGS) write(null,Report.Part.SNAG);
+        this.project=project; closed=false; scroll=null; Report before=one==null || kind==Report.Kind.SNAGS?null:store.find(one.id); open=kind==Report.Kind.SNAGS?store.snags(project.id):one==null?store.begin(project.id,kind):store.find(one.id); if(open==null) open=store.begin(project.id,kind);
+        if(one==null && kind==Report.Kind.MINUTES) open.set("place",project.get("site")); editing=before==null || begin?open.id:""; draw(); if(begin && kind==Report.Kind.SNAGS) write(null,Report.Part.SNAG);
     }
     /** The minutes of a meeting in the schedule: those there are, or new ones. */
     void meeting(Directory.Entry project,PersonalData.Entry meeting) {
-        Report one=store.begin(project.id,Report.Kind.MINUTES); one.at=meeting.time; one.set("title",meeting.text); one.set("meeting",meeting.id); one.set("place",project.get("site")); store.save(one); open(project,one.kind,one,false);
+        Report one=store.begin(project.id,Report.Kind.MINUTES); one.at=meeting.time; one.set("title",meeting.text); one.set("meeting",meeting.id); one.set("place",project.get("site")); store.save(one); open(project,one.kind,one,true);
     }
     void reload() { if(open!=null) { Report now=store.find(open.id); if(now!=null) open=now; draw(); } }
     String place() { return open==null || project==null?"":project.id+"|"+open.kind.name()+"|"+open.id; }
@@ -78,10 +78,13 @@ final class ReportView extends LinearLayout {
         String[] parts=text.split("\\|"); if(parts.length!=3) return false; Directory.Entry of=directory.find(Directory.Kind.PROJECT,parts[0]); Report one=store.find(parts[2]); if(of==null || one==null) return false; open(of,one.kind,one,false); return true;
     }
 
+    /** The report whose details may be changed: Edit opens them, and Done or leaving it shuts them. What was said or seen can always be added. */
+    private String editing="";
     private void keep() { store.save(open); draw(); }
     private void draw() {
         settle(); int at=scroll==null?0:scroll.getScrollY(); removeAllViews(); gps=null; LinearLayout body=column(),head=row(); boolean snags=open.kind==Report.Kind.SNAGS;
         TextView name=text(snags?project.name():open.name(),Type.HEADLINE,Md.ON_SURFACE); Md.face(name,600); name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END); Md.heading(name); head.addView(name,new LayoutParams(0,-2,1)); head.setMinimumHeight(dp(Md.TOUCH));
+        if(!snags) { boolean edit=editing.equals(open.id); head.addView(Popup.icon(activity,edit?"ic_check":"ic_edit",edit?"Done":"Edit details",()->{ editing=edit?"":open.id; draw(); }),new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH))); }
         if(!open.items.isEmpty()) head.addView(Popup.icon(activity,"ic_share","Share PDF",this::share),new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH)));
         if(!snags && store.find(open.id)!=null) head.addView(Popup.icon(activity,"ic_trash","Delete",this::delete),new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH)));
         LayoutParams edge=new LayoutParams(-1,-2); edge.setMargins(0,0,-dp(Md.EDGE),0); addView(head,edge);
@@ -93,15 +96,15 @@ final class ReportView extends LinearLayout {
     // Minutes and site visits
 
     private void written(LinearLayout body) {
-        boolean visit=open.kind==Report.Kind.VISIT; fact(body,visit?"Purpose":"Title","title",120); ZonedDateTime at=Instant.ofEpochMilli(open.at).atZone(PersonalData.HOSPET); line(body,"Date","",WHEN.format(at),()->DateTimePopup.date(activity,at.toLocalDate(),day->DateTimePopup.time(activity,at.toLocalTime(),time->{ open.at=ZonedDateTime.of(day,time.withSecond(0).withNano(0),PersonalData.HOSPET).toInstant().toEpochMilli(); keep(); })));
+        boolean visit=open.kind==Report.Kind.VISIT,edit=editing.equals(open.id); fact(body,visit?"Purpose":"Title","title",120); ZonedDateTime at=Instant.ofEpochMilli(open.at).atZone(PersonalData.HOSPET); line(body,"Date","",WHEN.format(at),!edit?null:()->DateTimePopup.date(activity,at.toLocalDate(),day->DateTimePopup.time(activity,at.toLocalTime(),time->{ open.at=ZonedDateTime.of(day,time.withSecond(0).withNano(0),PersonalData.HOSPET).toInstant().toEpochMilli(); keep(); })));
         if(visit) gps(body); else fact(body,"Place","place",200);
-        part(body,"Present",this::present); for(String one:open.people) {
-            LinearLayout line=Popup.item(activity,"",one,"",()->Popup.ask(activity,"Present","Name",one,"Save",120,typed->{ int place=open.people.indexOf(one); if(place>=0) { if(typed.isEmpty()) open.people.remove(place); else open.people.set(place,typed); } keep(); return null; }));
-            LayoutParams end=new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH)); end.setMargins(0,0,-dp(Md.EDGE),0); line.addView(Popup.icon(activity,"ic_close","Take out "+one,()->{ open.people.remove(one); keep(); }),end); body.addView(line,new LayoutParams(-1,-2)); body.addView(rule(),new LayoutParams(-1,dp(1)));
+        part(body,"Present",edit?this::present:null); for(String one:open.people) {
+            LinearLayout line=Popup.item(activity,"",one,"",!edit?null:()->Popup.ask(activity,"Present","Name",one,"Save",120,typed->{ int place=open.people.indexOf(one); if(place>=0) { if(typed.isEmpty()) open.people.remove(place); else open.people.set(place,typed); } keep(); return null; }));
+            if(edit) { LayoutParams end=new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH)); end.setMargins(0,0,-dp(Md.EDGE),0); line.addView(Popup.icon(activity,"ic_close","Take out "+one,()->{ open.people.remove(one); keep(); }),end); } body.addView(line,new LayoutParams(-1,-2)); body.addView(rule(),new LayoutParams(-1,dp(1)));
         }
         for(Report.Part part:open.kind.parts) { part(body,part.many,()->write(null,part)); for(Report.Item one:open.of(part)) item(body,one); }
     }
-    private void fact(LinearLayout body,String name,String key,int most) { String value=open.get(key); boolean tall=value.length()>26; line(body,name,tall?value:"",tall?"":value.isEmpty()?"Add":value,()->Popup.ask(activity,name,name,value,"Save",most,typed->{ open.set(key,typed); keep(); return null; })); }
+    private void fact(LinearLayout body,String name,String key,int most) { boolean edit=editing.equals(open.id); String value=open.get(key); boolean tall=value.length()>26; line(body,name,tall?value:"",tall?"":!value.isEmpty()?value:edit?"Add":"Not filled in",!edit?null:()->Popup.ask(activity,name,name,value,"Save",most,typed->{ open.set(key,typed); keep(); return null; })); }
 
     /** Those of the project who are not in yet, and anyone else by name. */
     private void present() {
@@ -235,7 +238,7 @@ final class ReportView extends LinearLayout {
 
     // Parts
 
-    private void part(LinearLayout body,String name,Runnable add) { LinearLayout head=row(); head.addView(Popup.section(activity,name),new LayoutParams(0,-2,1)); head.setMinimumHeight(dp(Md.TOUCH)); LayoutParams end=new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH)); end.setMargins(0,0,-dp(Md.EDGE),0); head.addView(Popup.icon(activity,"ic_add","Add to "+name.toLowerCase(Locale.ENGLISH),add),end); body.addView(head,new LayoutParams(-1,-2)); body.addView(rule(),new LayoutParams(-1,dp(1))); }
+    private void part(LinearLayout body,String name,Runnable add) { LinearLayout head=row(); head.addView(Popup.section(activity,name),new LayoutParams(0,-2,1)); head.setMinimumHeight(dp(Md.TOUCH)); LayoutParams end=new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH)); end.setMargins(0,0,-dp(Md.EDGE),0); if(add!=null) head.addView(Popup.icon(activity,"ic_add","Add to "+name.toLowerCase(Locale.ENGLISH),add),end); body.addView(head,new LayoutParams(-1,-2)); body.addView(rule(),new LayoutParams(-1,dp(1))); }
     private void line(LinearLayout body,String name,String about,String right,Runnable click) {
         LinearLayout line=Popup.item(activity,"",name,about,click); if(!right.isEmpty()) { TextView end=text(right,Type.BODY,Md.ON_SURFACE_VARIANT); end.setGravity(Gravity.RIGHT); LayoutParams size=new LayoutParams(-2,-2); size.setMargins(dp(Md.GAP),0,0,0); line.addView(end,size); line.setContentDescription(name+(about.isEmpty()?"":", "+about)+", "+right); }
         body.addView(line,new LayoutParams(-1,-2)); body.addView(rule(),new LayoutParams(-1,dp(1)));
