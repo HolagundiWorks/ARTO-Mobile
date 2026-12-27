@@ -4,7 +4,7 @@ import android.app.Activity;
 
 /** ARTO's own answers to what differs between the apps: an ordinary upright app, without the Health screen. */
 final class App {
-    static final String NAME="ARTO", MOTTO="Architectural Tools", HOME="https://github.com/HolagundiWorks/ARTO";
+    static final String NAME="ARTO", MOTTO="Architectural Tools", HOME="https://github.com/HolagundiWorks/ARTO-Mobile";
     static final boolean FULLSCREEN=false, HEALTH=false;
     static final int PORT=8070;
     static final String LOGO="<svg class=\"logo\" style=\"height:26px\" viewBox=\"0 0 "+Brand.WIDTH+" "+Brand.HEIGHT+"\" role=\"img\" aria-label=\"ARTO\"><path fill=\"currentColor\" fill-rule=\"evenodd\" d=\""+Brand.SHAPES+"\"/></svg>";
