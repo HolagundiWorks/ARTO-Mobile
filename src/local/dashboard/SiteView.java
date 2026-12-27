@@ -238,7 +238,9 @@ final class SiteView extends LinearLayout {
         }
         if(number>0 && Esti.of(file)) RecordView.line(activity,body,"This bill","As measured, at agreed rates before tax. The office certifies it.",Record.Fees.money(bill),null);
         if(number==0) body.addView(Popup.empty(activity,"ic_ruler","Nothing measured yet",file.own()?"Add an item of work, and then its sizes.":"Add an item of work from the rate list, and then its sizes."));
-        com.google.android.material.button.MaterialButton more=Popup.button(activity,"Add item of work",Popup.TONAL,()->{ if(file.own()) make(); else pick(file); }); LayoutParams middle=new LayoutParams(-2,dp(Md.TOUCH)); middle.gravity=Gravity.CENTER_HORIZONTAL; body.addView(more,middle);
+        com.google.android.material.button.MaterialButton more=Popup.button(activity,"Add item of work",Popup.TONAL,()->{ if(file.own()) make(); else pick(file); }); LinearLayout ends=row(); ends.setGravity(Gravity.CENTER); ends.addView(more,new LayoutParams(-2,dp(Md.TOUCH)));
+        // Send makes the PDF of one's own items.
+        if(number>0 && !file.own()) { LayoutParams beside=new LayoutParams(-2,dp(Md.TOUCH)); beside.setMargins(dp(Md.GAP),0,0,0); ends.addView(Popup.button(activity,Esti.of(file)?"Bill as PDF":"Save as PDF",Popup.TONAL,()->print(file)),beside); } body.addView(ends,new LayoutParams(-1,-2));
     }
     private String size(SiteFile.Item item,int cell,String[] cells) { return item.shape.show(item.unit,item.name,cell,cells[cell],open.imperial); }
     private String sizes(SiteFile.Item item,String[] cells) { StringBuilder text=new StringBuilder(cells[1]); for(int i=2;i<5;i++) if(!cells[i].isEmpty()) text.append(text.length()==0?"":" × ").append(size(item,i,cells)); return text.toString(); }
@@ -288,7 +290,7 @@ final class SiteView extends LinearLayout {
                 boolean empty=String.join("",cells).isEmpty();
                 SiteFile.Row now=row!=null?row:new SiteFile.Row(item.key,UUID.randomUUID().toString(),cells); Seal fresh=empty?null:site.seal(sheet.place(now),item.key,cells);
                 if(!empty && site.on() && fresh==null) toast("Saved without a GPS tag: "+site.state());
-                if(row!=null) { row.mark.edit(row.cells,cells,sheet.correction(),fresh); row.cells=cells; } else if(!empty) { now.mark.seal=fresh; if(sheet.correction()) now.mark.change=Mark.ADDED; sheet.rows.add(now); }
+                if(row!=null) { row.mark.edit(row.cells,cells,sheet.correction(),fresh); row.cells=cells; } else if(!empty) { now.mark=Mark.fresh(fresh); if(sheet.correction()) now.mark.change=Mark.ADDED; sheet.rows.add(now); }
                 keep(sheet);
                 try { Units.quantity(cells,Units.of(item)); } catch(IllegalArgumentException | ArithmeticException no) { toast(Units.of(item).needs()); }
                 if(another) measure(item,null);
@@ -302,17 +304,28 @@ final class SiteView extends LinearLayout {
     /** Saves the file for the contractor in Downloads and offers to send it. */
     private void send(SiteFile file) {
         if(Esti.of(file)) { String no=Esti.send(activity,file); if(!no.isEmpty()) { toast(no); return; } file.sent=System.currentTimeMillis(); keep(file); Esti.now(activity,()->((ArtoActivity)activity).synced(),(wrong,count)->{ if(open==file) show(file); toast(wrong.isEmpty()?"Sent to the office":"It goes when the office can be reached. "+wrong); }); return; }
-        if(android.os.Build.VERSION.SDK_INT<29) { toast("Sending needs Android 10"); return; }
-        if(file.rows.isEmpty()) { toast("Nothing is measured yet"); return; }
-        for(SiteFile.Row row:file.rows) try { Units.quantity(row.cells,Units.of(file.item(row.key))); } catch(IllegalArgumentException | ArithmeticException no) { toast("Correct the measurements marked Check first"); return; }
         // There is no contract to bill these by, so they go as a PDF for people to read.
-        if(file.own()) {
-            try { PcLink.offer(activity,"PDF saved",NotePdf.export(activity,file),"application/pdf"); file.sent=System.currentTimeMillis(); keep(file); }
-            catch(java.io.IOException | RuntimeException error) { android.util.Log.w("ARLU","Could not make the PDF",error); toast("Could not make the PDF"); } return;
-        }
+        if(file.own()) { if(print(file)) { file.sent=System.currentTimeMillis(); keep(file); } return; }
+        if(!ready(file)) return;
         long before=file.sent; file.sent=System.currentTimeMillis();
+        // Signed, so that the bill can tell which phone it was measured on.
+        BillCode by=Site.code("ARTO",SiteCode.title(file),Site.model().isEmpty()?"":"Taken: "+Site.model(),"Sheet: "+file.digest()); file.by=by==null?"":by.text;
         try { Uri saved=Backup.save(activity,file.fileName(),file.text()); keep(file); PcLink.offer(activity,"Measurements saved",saved,"application/json"); }
         catch(java.io.IOException | RuntimeException error) { file.sent=before; android.util.Log.w("ARLU","Could not save the measurements",error); toast("Could not save the file"); }
+    }
+
+    /** Whether it can be saved as it is; says why not. */
+    private boolean ready(SiteFile file) {
+        if(android.os.Build.VERSION.SDK_INT<29) { toast("Saving needs Android 10"); return false; }
+        if(file.rows.isEmpty()) { toast("Nothing is measured yet"); return false; }
+        for(SiteFile.Row row:file.rows) try { Units.quantity(row.cells,Units.of(file.item(row.key))); } catch(IllegalArgumentException | ArithmeticException no) { toast("Correct the measurements marked Check first"); return false; }
+        return true;
+    }
+    /** Saves the measurements as a PDF, with their GPS tag and QR code, and offers to send it. */
+    private boolean print(SiteFile file) {
+        if(!ready(file)) return false;
+        try { PcLink.offer(activity,"PDF saved",NotePdf.export(activity,file),"application/pdf"); return true; }
+        catch(java.io.IOException | RuntimeException error) { android.util.Log.w("ARLU","Could not make the PDF",error); toast("Could not make the PDF"); return false; }
     }
 
     // Parts

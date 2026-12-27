@@ -62,7 +62,7 @@ public final class ArtoActivity extends AppCompatActivity implements Host, Measu
     };
 
     @Override protected void onCreate(Bundle state) {
-        Look.before(); super.onCreate(state); Md.init(this); Look.apply(this); edges(); City.chosen(this).use();
+        Look.before(); super.onCreate(state); Md.init(this); Look.apply(this); edges(); City.chosen(this).use(); Mark.here=()->Site.device("ARTO");
         outside=new Outside(this,()->{ if(home!=null) home.refresh(); Widgets.update(this); });
         home=new HomeView(this,outside,()->show(SCHEDULE),()->show(TASKS),()->City.pick(this,this::moved)); projects=new DirectoryView(this); projects.changed=this::top; projects.laws=(project,one)->{ bylo.project(project,one); show(BYELAWS); }; projects.sites=(project,file,begin)->{ show(SITE); if(file!=null) site.open(project,file); else if(begin) site.begin(project); else site.project(project); }; tasks=new TasksView(this); schedule=new ScheduleView(this,()->calendar.launch(CalendarSync.ASK)); sun=new SunWindView(this,outside); calculator=new CalculatorView(this); bylo=new ByloView(this,open->top(),keys->{ }); notes=new NotesView(this); site=new SiteView(this,()->pick(ratePicker));
         reports=new ReportView(this); reports.camera=this::photograph; reports.pictures=()->{ try { photoPicker.launch(new String[]{"image/*"}); } catch(ActivityNotFoundException missing) { reports.say("This phone has no file picker"); } }; reports.leave=()->show(PROJECTS); projects.reports=(project,kind,one,begin)->{ reports.open(project,kind,one,begin); show(REPORT); }; schedule.minutes=this::minutes;
@@ -182,7 +182,7 @@ public final class ArtoActivity extends AppCompatActivity implements Host, Measu
         }
     }
     @Override public void onBackPressed() { if(menu.shown()) { menu.toggle(); return; } if(back()) return; if(!at(HOME)) show(HOME); else moveTaskToBack(true); }
-    @Override public void onRequestPermissionsResult(int request,String[] names,int[] results) { super.onRequestPermissionsResult(request,names,results); if(request==Site.ASK) { if(at(REPORT)) reports.answered(); else site.answered(); } }
+    @Override public void onRequestPermissionsResult(int request,String[] names,int[] results) { super.onRequestPermissionsResult(request,names,results); if(request==Site.ASK) { if(at(REPORT)) reports.answered(); else site.answered(); } if(request==ScanPage.ASK) ScanPage.answered(); }
 
     // Minutes, site visits and snags
 

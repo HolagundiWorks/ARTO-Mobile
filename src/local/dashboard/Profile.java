@@ -63,21 +63,27 @@ final class Profile {
     }
 
     static void show(Activity activity,Runnable changed) {
-        LinearLayout body=new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL); fill(activity,body,changed); ScrollView whole=new ScrollView(activity); whole.setVerticalScrollBarEnabled(false); whole.addView(body); Popup.page(activity,"Profile",whole,Popup.close("Back"));
+        show(activity,changed,false);
     }
-    private static void fill(Activity activity,LinearLayout body,Runnable changed) {
-        body.removeAllViews(); Runnable again=()->{ fill(activity,body,changed); changed.run(); };
-        section(activity,body,"Architect"); for(String[] one:ARCHITECT) fact(activity,body,one,again); section(activity,body,"Company"); for(String[] one:COMPANY) fact(activity,body,one,again);
-        float density=activity.getResources().getDisplayMetrics().density; Bitmap logo=logo(activity); LinearLayout line=Popup.item(activity,"","Logo",logo==null?"A picture from this phone":"Tap to change it",()->picker.accept(picture->{ if(logo(activity,picture)) again.run(); else Md.toast(body,"That picture could not be read"); }));
-        if(logo!=null) { line.addView(picture(activity,logo),new LinearLayout.LayoutParams(Math.round(72*density),Math.round(40*density))); LinearLayout.LayoutParams end=new LinearLayout.LayoutParams(Math.round(Md.TOUCH*density),Math.round(Md.TOUCH*density)); end.setMargins(0,0,-Math.round(16*density),0); line.addView(Popup.icon(activity,"ic_trash","Remove the logo",()->{ store(activity).edit().remove(LOGO).apply(); again.run(); }),end); }
+    /** Only read until Edit is pressed, and again after Done. */
+    private static void show(Activity activity,Runnable changed,boolean edit) {
+        LinearLayout body=new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL); fill(activity,body,changed,edit); ScrollView whole=new ScrollView(activity); whole.setVerticalScrollBarEnabled(false); whole.addView(body);
+        Popup.page(activity,"Profile",whole,Popup.close("Back"),Popup.run(edit?"Done":"Edit",Popup.PLAIN,()->show(activity,changed,!edit)));
+    }
+    private static void fill(Activity activity,LinearLayout body,Runnable changed,boolean edit) {
+        body.removeAllViews(); Runnable again=()->{ fill(activity,body,changed,edit); changed.run(); };
+        section(activity,body,"Architect"); for(String[] one:ARCHITECT) fact(activity,body,one,edit?again:null); section(activity,body,"Company"); for(String[] one:COMPANY) fact(activity,body,one,edit?again:null);
+        float density=activity.getResources().getDisplayMetrics().density; Bitmap logo=logo(activity); LinearLayout line=Popup.item(activity,"","Logo",!edit?logo==null?"Not filled in":"":logo==null?"A picture from this phone":"Tap to change it",!edit?null:()->picker.accept(picture->{ if(logo(activity,picture)) again.run(); else Md.toast(body,"That picture could not be read"); }));
+        if(logo!=null) { line.addView(picture(activity,logo),new LinearLayout.LayoutParams(Math.round(72*density),Math.round(40*density))); if(edit) { LinearLayout.LayoutParams end=new LinearLayout.LayoutParams(Math.round(Md.TOUCH*density),Math.round(Md.TOUCH*density)); end.setMargins(0,0,-Math.round(16*density),0); line.addView(Popup.icon(activity,"ic_trash","Remove the logo",()->{ store(activity).edit().remove(LOGO).apply(); again.run(); }),end); } }
         body.addView(line,new LinearLayout.LayoutParams(-1,-2)); rule(activity,body); TextView note=Popup.text(activity,"This stands on Home and at the head of the PDFs you share from ARTO. It is encrypted on this phone.",Type.CAPTION,Md.ON_SURFACE_VARIANT); note.setPadding(0,Math.round(12*density),0,0); body.addView(note);
     }
     /** A logo on white, as most are made for paper. */
     static android.widget.ImageView picture(Activity activity,Bitmap logo) { android.widget.ImageView view=new android.widget.ImageView(activity); int room=Math.round(4*activity.getResources().getDisplayMetrics().density); view.setImageBitmap(logo); view.setBackground(Md.shape(activity,Tokens.WHITE)); view.setPadding(room,room,room,room); view.setContentDescription("Logo"); return view; }
     private static void section(Activity activity,LinearLayout body,String name) { body.addView(Popup.section(activity,name)); rule(activity,body); }
     private static void rule(Activity activity,LinearLayout body) { View rule=new View(activity); rule.setBackgroundColor(Md.OUTLINE_VARIANT); body.addView(rule,new LinearLayout.LayoutParams(-1,Math.round(activity.getResources().getDisplayMetrics().density))); }
+    /** `again` draws it anew once changed; without it the fact is only read. */
     private static void fact(Activity activity,LinearLayout body,String[] one,Runnable again) {
-        String value=get(activity,one[0]); boolean tall=value.length()>22; LinearLayout line=Popup.item(activity,"",one[1],tall?value:"",()->Popup.ask(activity,one[1],one[1],value,"Save",Integer.parseInt(one[2]),typed->{ String wrong=Directory.wrong(one[0],typed); if(!wrong.isEmpty()) return wrong; store(activity).edit().putString(one[0],one[0].equals("gstin")?typed.toUpperCase(java.util.Locale.ENGLISH):typed).apply(); again.run(); return null; }));
-        if(!tall) { TextView end=Popup.text(activity,value.isEmpty()?"Add":value,Type.BODY,value.isEmpty()?Md.PRIMARY:Md.ON_SURFACE_VARIANT); end.setGravity(Gravity.RIGHT); line.addView(end); line.setContentDescription(one[1]+", "+(value.isEmpty()?"empty":value)); } body.addView(line,new LinearLayout.LayoutParams(-1,-2)); rule(activity,body);
+        String value=get(activity,one[0]); boolean tall=value.length()>22; LinearLayout line=Popup.item(activity,"",one[1],tall?value:"",again==null?null:()->Popup.ask(activity,one[1],one[1],value,"Save",Integer.parseInt(one[2]),typed->{ String wrong=Directory.wrong(one[0],typed); if(!wrong.isEmpty()) return wrong; store(activity).edit().putString(one[0],one[0].equals("gstin")?typed.toUpperCase(java.util.Locale.ENGLISH):typed).apply(); again.run(); return null; }));
+        if(!tall) { TextView end=Popup.text(activity,!value.isEmpty()?value:again==null?"Not filled in":"Add",Type.BODY,!value.isEmpty()?Md.ON_SURFACE_VARIANT:again==null?Md.OUTLINE:Md.PRIMARY); end.setGravity(Gravity.RIGHT); line.addView(end); line.setContentDescription(one[1]+", "+(value.isEmpty()?"empty":value)); } body.addView(line,new LinearLayout.LayoutParams(-1,-2)); rule(activity,body);
     }
 }

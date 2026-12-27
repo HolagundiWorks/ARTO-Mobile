@@ -41,8 +41,16 @@ final class SettingsPage {
 
         card=card("Daily focus",""); toggle(card,"Chime when a timer ends","",DashboardSettings.CHIME,true);
 
-        card=card("ARTO",""); way(card,"Widgets","For the phone’s home screen",()->Widgets.show(activity)); way(card,"Backup","Daily on this phone, and in Google Drive",activity::showBackup); way(card,"ARTO at the office",Esti.about(activity),()->EstiPage.show(activity,this::fill)); way(card,"Use on PC","In its browser, over your Wi-Fi",()->PcLink.show(activity)); way(card,"About ARTO",Maker.line(activity),activity::showAbout);
+        card=card("ARTO",""); way(card,"Widgets","For the phone’s home screen",()->Widgets.show(activity)); way(card,"Backup","Daily on this phone, and in Google Drive",activity::showBackup); way(card,"ARTO at the office",Esti.about(activity),()->EstiPage.show(activity,this::fill)); way(card,"Use on PC","In its browser, over your Wi-Fi",()->PcLink.show(activity)); way(card,"Check a bill code","Scan the QR code on any page",this::checkCode); way(card,"About ARTO",Maker.line(activity),activity::showAbout);
     }
+    /** Scans the QR code of a bill and tests it. */
+    private void checkCode() { ScanPage.show(activity,this::checked); }
+    private void checked(String text) {
+        BillCode code=BillCode.read(text);
+        if(code!=null) { told("The code is genuine",code.words+"\n\n"+SiteCode.checked(code,Site.phone(),Site.model(),new SiteStore(activity).sheets())+"\n\nCompare these words with the printed bill.",Md.ON_SURFACE); }
+        else told("The code is not genuine","Its words were changed after it was signed. If you copied the text from another app, scan the bill here instead.",Md.ERROR);
+    }
+    private void told(String title,String words,int color) { Popup.show(activity,title,Popup.text(activity,words,Type.TITLE,color),640,Popup.close("Close")); }
     private void put(String key,boolean on) { data.edit().putBoolean(key,on).apply(); activity.moved(); int at=scroll.getScrollY(); fill(); scroll.post(()->scroll.scrollTo(0,at)); }
 
     private static LinearLayout column(ArtoActivity activity) { LinearLayout view=new LinearLayout(activity); view.setOrientation(LinearLayout.VERTICAL); return view; }

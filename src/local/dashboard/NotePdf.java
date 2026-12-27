@@ -87,22 +87,35 @@ final class NotePdf {
     /** Measurements by the engineer's own items of work, a table for each, lying sideways. */
     static Uri export(Context context,SiteFile file) throws IOException {
         NotePdf pdf=new NotePdf(true); String name=(file.work()+" "+file.name).replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+"," ").trim(); if(name.length()>60) name=name.substring(0,60).trim();
-        try { pdf.head=Profile.head(context); pdf.logo=Profile.logo(context); pdf.site(file); return pdf.save(context,name+" measurements "+DateTimeFormatter.ofPattern("yyyy-MM-dd",Locale.ENGLISH).format(Instant.now().atZone(PersonalData.HOSPET))+".pdf"); } finally { pdf.document.close(); }
+        try { pdf.head=Profile.head(context); pdf.logo=Profile.logo(context); pdf.site(file,Site.code("ARTO",SiteCode.title(file),SiteCode.lines(file,Site.phone(),Site.model()))); return pdf.save(context,name+(Esti.of(file)?" running bill ":" measurements ")+DateTimeFormatter.ofPattern("yyyy-MM-dd",Locale.ENGLISH).format(Instant.now().atZone(PersonalData.HOSPET))+".pdf"); } finally { pdf.document.close(); }
     }
-    private void site(SiteFile file) {
-        newPage(); brand(); paragraph(file.work()+(file.name.isEmpty()?"":" · "+file.name),paint(18,true)); paragraph("Site measurement · "+STAMP.format(Instant.ofEpochMilli(file.made).atZone(PersonalData.HOSPET)),paint(9,false)); y+=10;
+    private void site(SiteFile file,BillCode code) {
+        if(code!=null) { small=Qr.small(code.text); foot=FOOT_CODE; }
+        newPage(); brand(); paragraph(file.work()+(file.name.isEmpty()?"":" · "+file.name),paint(18,true)); paragraph((Esti.of(file)?"Running bill as measured at site":"Site measurement")+" · "+STAMP.format(Instant.ofEpochMilli(file.made).atZone(PersonalData.HOSPET)),paint(9,false));
+        if(!file.get("contractor").isEmpty()) paragraph("Contractor: "+file.get("contractor"),paint(9,false)); y+=10;
         float[] widths={.5f,3,.8f,1.2f,1.2f,1.2f,1.6f}; int at=0;
         for(SiteFile.Item item:file.items) {
             java.util.List<SiteFile.Row> rows=file.rows(item.key); rows.removeIf(one->one.mark.gone()); if(rows.isEmpty()) continue;
             Units.Unit unit=Units.of(item); BigDecimal sum=BigDecimal.ZERO; String[] called=item.shape.names(item.unit,item.name); int number=0;
-            if(y>height-MARGIN-90) breakPage(); paragraph(++at+".  "+item.name,paint(12,true)); y+=2; heading=()->row(new String[]{"Sl","Description","Nos","Length","Breadth","Height/Depth","Quantity"},widths,true); heading.run();
+            if(y>height-foot-90) breakPage(); paragraph(++at+".  "+item.name,paint(12,true)); y+=2; heading=()->row(new String[]{"Sl","Description","Nos","Length","Breadth","Height/Depth","Quantity"},widths,true); heading.run();
             for(SiteFile.Row one:rows) {
-                BigDecimal value=Units.quantity(one.cells,unit); if(value!=null) sum=sum.add(value); String[] cells=new String[7]; cells[0]=String.valueOf(++number); cells[1]=Measurement.plain(one.cells[0]); cells[2]=one.cells[1]; cells[6]=value==null?"":ArchiCalc.number(value)+" "+unit.name;
+                BigDecimal value=Units.quantity(one.cells,unit); if(value!=null) sum=sum.add(value); String[] cells=new String[7]; cells[0]=String.valueOf(++number); cells[1]=(Measurement.plain(one.cells[0])+(one.mark.seal==null?"":"\nOn site "+one.mark.seal.about())).trim(); cells[2]=one.cells[1]; cells[6]=value==null?"":ArchiCalc.number(value)+" "+unit.name;
                 for(int c=2;c<5;c++) { String behind=Measurement.behind(one.cells[0],c,called[c-2]); cells[c+1]=item.shape.show(item.unit,item.name,c,one.cells[c],file.imperial)+(behind.isEmpty()?"":"\n"+behind); } row(cells,widths,false);
             }
-            heading=()->{}; y+=6; paragraph("Total   "+ArchiCalc.number(sum)+" "+unit.name,paint(11,true)); y+=12;
+            heading=()->{}; y+=6; paragraph("Total   "+ArchiCalc.number(sum)+" "+unit.name+(item.rate.isEmpty()?"":"   at   "+Record.Fees.money(new BigDecimal(item.rate))+"   =   "+Record.Fees.money(EstiBill.amount(sum,item.rate))),paint(11,true)); y+=12;
         }
-        document.finishPage(page);
+        BigDecimal amount=SiteCode.amount(file); if(amount!=null) { paragraph("Amount as measured   "+Record.Fees.money(amount),paint(14,true)); paragraph("At the agreed rates, before tax."+(Esti.of(file)?" The office certifies the bill.":""),paint(9,false)); }
+        code(code,file); document.finishPage(page);
+    }
+    /** At the foot of every page of a bill; the foot is higher for it. */
+    private Qr small; private static final int FOOT_CODE=74; private int foot=MARGIN;
+    /** At the end of a bill: its QR code, and beside it what it says. */
+    private void code(BillCode code,SiteFile file) {
+        if(code==null) { y+=8; paragraph("There is no security code: the phone could not sign this.",paint(9,true)); return; }
+        float side=CodeMark.LARGE; y+=12; if(y+side>height-foot) breakPage(); int left=(int)side+10,wide=width-2*MARGIN-left; CodeMark.draw(page.getCanvas(),Qr.of(code.text),MARGIN,y,side); Seal tag=file.latest(); int count=SiteCode.measured(file);
+        float down=y+5; String[] says={"Security code","GPS tag   "+(tag==null?"none":tag.about()+", "+file.sealed()+" of "+count+(count==1?" measurement":" measurements")+" on site"),"Measured on   "+code.get("Measured"),"Last saved   "+code.get("Saved"),"Bill made on   "+BillCode.device("ARTO",Site.model(),code.phone),"The same code is at the foot of every page. Scan it with any phone to compare it with this bill. To test its signature, open Settings, Check a bill code in ARTO, or More, Check a bill code in COBIT."};
+        for(int i=0;i<says.length;i++) { StaticLayout words=layout(says[i],paint(i==0?11:i==5?8:9,i==0),wide); android.graphics.Canvas canvas=page.getCanvas(); canvas.save(); canvas.translate(MARGIN+left,down); words.draw(canvas); canvas.restore(); down+=words.getHeight()+3; }
+        y+=side;
     }
 
     /** Minutes, a site visit, or snags: with `open` only those still open, and with a name only those of that contractor. */
@@ -247,8 +260,8 @@ final class NotePdf {
             cells[i]=layout(values[i],paint(10,bold),(int)((width-2*MARGIN)*widths[i]/all)-8);
             tall=Math.max(tall,cells[i].getHeight());
         }
-        tall=Math.min(tall+8,height-2*MARGIN-20);
-        if(y+tall>height-MARGIN) { breakPage(); }
+        tall=Math.min(tall+8,height-MARGIN-foot-20);
+        if(y+tall>height-foot) { breakPage(); }
         float x=MARGIN;
         for(int i=0;i<values.length;i++) {
             canvas.save(); canvas.clipRect(x,y,x+(width-2*MARGIN)*widths[i]/all,y+tall); canvas.translate(x+4,y+4);
@@ -265,7 +278,7 @@ final class NotePdf {
         StaticLayout text=layout(value.isEmpty()?" ":value,paint,width-2*MARGIN);
         for(int line=0;line<text.getLineCount();line++) {
             float tall=text.getLineBottom(line)-text.getLineTop(line);
-            if(y+tall>height-MARGIN) breakPage();
+            if(y+tall>height-foot) breakPage();
             canvas.save();
             canvas.translate(MARGIN,y-text.getLineTop(line));
             canvas.clipRect(0,text.getLineTop(line),width-2*MARGIN,text.getLineBottom(line));
@@ -287,7 +300,8 @@ final class NotePdf {
         y=MARGIN;
         TextPaint small=paint(8,false);
         canvas.drawText(App.NAME+" · "+App.MOTTO,MARGIN,height-MARGIN/2f,small);
-        canvas.drawText("Page "+number,width-MARGIN-small.measureText("Page "+number),height-MARGIN/2f,small);
+        float end=width-MARGIN; if(this.small!=null) { end-=CodeMark.SMALL; CodeMark.draw(canvas,this.small,end,height-foot+8,CodeMark.SMALL); end-=6; }
+        canvas.drawText("Page "+number,end-small.measureText("Page "+number),height-MARGIN/2f,small);
     }
 
     private static StaticLayout layout(String value,TextPaint paint,int width) {

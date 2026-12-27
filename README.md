@@ -3,7 +3,7 @@
 ARTO is an Android app for architects in India: the day at a glance, projects with their clients and contractors, tasks, a schedule, and a set of tools. It is laid out for an upright phone. The dashboard and notes can also be used in the browser of a PC on the same Wi-Fi.
 
 - **Home** has the time with the tithi, which opens to show the whole Panchānga; the weather and air quality; and the daily focus timer. The button at the top lays it on its side as a **desk display**, for a phone standing on a desk: the screen stays on for as long as that is open, so keep it plugged in. Four widgets go on the phone's home screen (Settings, Widgets): Today, Tasks, Coming up and Tools.
-- **Projects** keeps each project with its site, stage, client and contractors, and a list each of clients, contractors and consultants. A project has four parts: **Overview**, **Work**, **Site** and **Fees**. **Needs attention** over the list of projects gathers what is late, critical or due within a week in all of them.
+- **Projects** keeps each project with its site, stage, client and contractors, and a list each of clients, contractors and consultants. A project has four parts: **Overview**, **Work**, **Site** and **Fees**. **Needs attention** over the list of projects gathers what is late, critical or due within a week in all of them. Details are only read until Edit is pressed, here and in the profile.
 - **Minutes of meeting** are kept in the project: who was present, what was discussed and decided, and who does what by when. They can be begun from a meeting in Schedule. The actions stand in Tasks too, one's own as tasks and those of others as follow-ups, and a tick in either place finishes them in both.
 - **Site visit report** holds observations with photos, and instructions to the contractor with a date.
 - **Snag list**, one for each project, holds the defects by room, each with photos, the contractor who puts it right, a date, and whether it is open or closed. The PDF can be of all, of the open ones, or of one contractor's.
@@ -50,6 +50,14 @@ The phone app can work with [ARTO on the desktop](https://github.com/HolagundiWo
 - **From the office:** the agreed items and rates, quantities billed before, replies and statuses, and the state and amount of each running bill.
 
 It syncs every minute while ARTO is open on Wi-Fi; away from the office, changes wait on the phone. If both sides change the same status or reply, the office's stands. The connection is TLS, tied to the fingerprint you confirmed. Fees, contacts and photos are not sent. The office prices and certifies the bill; the amount on the phone is a guide.
+
+## GPS tag and security code of a bill
+
+With **GPS** on, each measurement taken within a good fix is sealed with its place and time. A measured bill saved as a PDF has a small **QR code** beside the page number on every page. At its end stand a large one, the place of the latest measurement as the bill's **GPS tag**, how many were taken on site, the phone they were taken on, and the last save. **Bill as PDF** stands under the measurements of a running bill for the office, and **Save as PDF** under those by a contractor's rate list; for your own items, **Send** makes the PDF. A running bill sent to the office carries the same among its details. Measurements sent to COBIT are signed, so the contractor's bill names this phone in its own code.
+
+Any phone's camera reads the code as plain words: the bill, its amount, the GPS tag, the phones it was measured on, when it was last saved and the fingerprint of the phone. A signature follows, made with a key that cannot leave the phone (`BillCode.java`, `Qr.java`, the same in COBIT). To test it, open **Settings, Check a bill code** and hold the camera over it (`ScanPage.java`, `QrReader.java`); no picture is kept. It takes the codes of COBIT too, and text copied from another scanner.
+
+The code vouches for its own words, so compare them with the printed page, and the fingerprint with that on earlier bills: anyone with the app can sign a bill of their own. Reinstalling the app makes a new fingerprint.
 
 ## Security
 

@@ -36,6 +36,8 @@ final class DirectoryView extends LinearLayout {
     Records records=(project,kind,one)->{ }; private final RecordStore kept;
     /** The part of a project that is on show, and of which project. */
     private Record.Group group=Record.Group.OVERVIEW; private String of="";
+    /** The one whose details may be changed: Edit opens them, and Done or leaving it shuts them. */
+    private String editing="";
     /** What is on show, as it is by now. */
     void refresh() { if(open!=null) again(open); else showAll(); }
 
@@ -52,7 +54,7 @@ final class DirectoryView extends LinearLayout {
     }
 
     void showAll() {
-        open=null; before.clear(); removeAllViews(); Directory.Kind[] kinds=Directory.Kind.values(); String[] names=new String[kinds.length]; for(int i=0;i<names.length;i++) names[i]=kinds[i].many;
+        open=null; editing=""; before.clear(); removeAllViews(); Directory.Kind[] kinds=Directory.Kind.values(); String[] names=new String[kinds.length]; for(int i=0;i<names.length;i++) names[i]=kinds[i].many;
         addView(Popup.tabs(activity,names,kind.ordinal(),at->show(kinds[at])),new LayoutParams(-1,dp(Md.TOUCH)));
         LinearLayout body=column(); List<Directory.Entry> all=store.all(kind); if(kind==Directory.Kind.PROJECT) { int pressing=Attention.all(activity).size(); if(pressing>0) { LinearLayout first=Popup.item(activity,"carbon_warning__alt","Needs attention","Late, critical or due within a week",()->Attention.show(activity,this)); TextView end=text(String.valueOf(pressing),Type.BODY,Md.ERROR); first.addView(end,new LayoutParams(-2,-2)); first.setContentDescription("Needs attention, "+pressing); body.addView(first,new LayoutParams(-1,-2)); body.addView(rule(),new LayoutParams(-1,dp(1))); } }
         if(all.isEmpty()) body.addView(Popup.empty(activity,icon(kind),"No "+kind.many.toLowerCase(java.util.Locale.ENGLISH)+" yet",kind==Directory.Kind.PROJECT?"Add a project with its site, stage, client and contractors.":kind==Directory.Kind.CLIENT?"Add the people you design for, and choose them in their projects.":kind==Directory.Kind.CONSULTANT?"Add structural, electrical and other consultants, and choose them in projects.":"Add the contractors you work with, and choose them in projects."));
@@ -68,23 +70,23 @@ final class DirectoryView extends LinearLayout {
     private static String join(String... parts) { StringBuilder all=new StringBuilder(); for(String part:parts) if(!part.isEmpty()) all.append(all.length()==0?"":" · ").append(part); return all.toString(); }
 
     private void make(Directory.Kind kind,java.util.function.Consumer<Directory.Entry> then) {
-        Popup.ask(activity,"New "+kind.one,kind==Directory.Kind.PROJECT?"Name of the project":"Name of the "+kind.one,"","Save",120,typed->{ if(typed.isEmpty()) return "Enter a name"; Directory.Entry made=store.begin(kind,typed); store.save(made); then.accept(made); return null; });
+        Popup.ask(activity,"New "+kind.one,kind==Directory.Kind.PROJECT?"Name of the project":"Name of the "+kind.one,"","Save",120,typed->{ if(typed.isEmpty()) return "Enter a name"; Directory.Entry made=store.begin(kind,typed); store.save(made); editing=made.id; then.accept(made); return null; });
     }
 
     // One of them
 
     private void show(Directory.Entry entry) {
-        open=entry; kind=entry.kind; removeAllViews(); LinearLayout head=row(); TextView name=text(entry.name(),Type.HEADLINE,Md.ON_SURFACE); Md.face(name,600); name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END); Md.heading(name); head.addView(name,new LayoutParams(0,-2,1));
+        if(!editing.equals(entry.id)) editing=""; boolean edit=!editing.isEmpty(),facts=entry.kind!=Directory.Kind.PROJECT || !of.equals(entry.id) || group==Record.Group.OVERVIEW; open=entry; kind=entry.kind; removeAllViews(); LinearLayout head=row(); TextView name=text(entry.name(),Type.HEADLINE,Md.ON_SURFACE); Md.face(name,600); name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END); Md.heading(name); head.addView(name,new LayoutParams(0,-2,1));
         if(!entry.get("phone").isEmpty()) head.addView(Popup.icon(activity,"ic_phone","Call "+entry.name(),()->call(entry.get("phone"))),new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH)));
-        LayoutParams end=new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH)); end.setMargins(0,0,-dp(Md.EDGE),0); head.setMinimumHeight(dp(Md.TOUCH)); head.addView(Popup.icon(activity,"ic_edit","Change the name",()->ask(entry,"Name","name",120)),new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH))); head.addView(Popup.icon(activity,"ic_trash","Delete this "+entry.kind.one,()->Popup.confirm(activity,"Delete this "+entry.kind.one+"?",entry.kind==Directory.Kind.PROJECT?"Its client and contractors stay. Its site measurements stay too, under No project, and its bye-laws under Tools, Bye-laws, Saved."+(written.of(entry.id).isEmpty()?"":" Its minutes, site visits and snags are deleted with it, and their photos.")+(kept.of(entry.id).isEmpty()?"":" So are its drawings list, queries, orders, fees and all other records."):"It goes out of its projects too. The projects stay.","Keep","Delete",()->{ if(entry.kind==Directory.Kind.PROJECT) { for(Report one:written.of(entry.id)) written.delete(one); for(Record one:kept.of(entry.id)) kept.delete(one); } store.delete(entry); before.removeIf(one->one.id.equals(entry.id)); if(before.isEmpty()) showAll(); else again(before.remove(before.size()-1)); })),end);
+        LayoutParams end=new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH)); end.setMargins(0,0,-dp(Md.EDGE),0); head.setMinimumHeight(dp(Md.TOUCH)); if(facts) head.addView(Popup.icon(activity,edit?"ic_check":"ic_edit",edit?"Done":"Edit details",()->{ editing=edit?"":entry.id; show(entry); }),new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH))); head.addView(Popup.icon(activity,"ic_trash","Delete this "+entry.kind.one,()->Popup.confirm(activity,"Delete this "+entry.kind.one+"?",entry.kind==Directory.Kind.PROJECT?"Its client and contractors stay. Its site measurements stay too, under No project, and its bye-laws under Tools, Bye-laws, Saved."+(written.of(entry.id).isEmpty()?"":" Its minutes, site visits and snags are deleted with it, and their photos.")+(kept.of(entry.id).isEmpty()?"":" So are its drawings list, queries, orders, fees and all other records."):"It goes out of its projects too. The projects stay.","Keep","Delete",()->{ if(entry.kind==Directory.Kind.PROJECT) { for(Report one:written.of(entry.id)) written.delete(one); for(Record one:kept.of(entry.id)) kept.delete(one); } store.delete(entry); before.removeIf(one->one.id.equals(entry.id)); if(before.isEmpty()) showAll(); else again(before.remove(before.size()-1)); })),end);
         addView(head,new LayoutParams(-1,-2)); LinearLayout body=column();
         if(entry.kind==Directory.Kind.PROJECT) { if(!of.equals(entry.id)) { of=entry.id; group=Record.Group.OVERVIEW; }
-            addView(Popup.tabs(activity,new String[]{"Overview","Work","Site","Fees"},group.ordinal(),at->{ group=Record.Group.values()[at]; show(entry); }),new LayoutParams(-1,dp(Md.TOUCH))); List<Record> all=kept.of(entry.id); kept.settle(all);
-            if(group==Record.Group.OVERVIEW) { line(body,"Stage","",entry.get("stage"),()->choose("Stage",Directory.STAGES,entry.get("stage"),at->{ entry.facts.put("stage",Directory.STAGES[at]); keep(entry); }));
+            addView(Popup.tabs(activity,new String[]{"Overview","Work","Site","Fees"},group.ordinal(),at->{ group=Record.Group.values()[at]; editing=""; show(entry); }),new LayoutParams(-1,dp(Md.TOUCH))); List<Record> all=kept.of(entry.id); kept.settle(all);
+            if(group==Record.Group.OVERVIEW) { if(edit) fact(body,entry,"Name","name",120); line(body,"Stage","",entry.get("stage"),!edit?null:()->choose("Stage",Directory.STAGES,entry.get("stage"),at->{ entry.facts.put("stage",Directory.STAGES[at]); keep(entry); }));
             fact(body,entry,"Site","site",200); fact(body,entry,"Notes","notes",500); JSONObject office=entry.get(Esti.FACT).isEmpty()?null:Esti.project(activity,entry.get(Esti.FACT)); if(Esti.on(activity)) line(body,"Office project","",office==null?"Join":Esti.name(office),()->EstiPage.show((ArtoActivity)activity,()->{ })); Record brief=kept.single(entry.id,Record.Kind.BRIEF); line(body,"Brief",brief.facts.isEmpty()?"What the client wants, and the site":brief.facts.size()+" of "+brief.kind.fields.length+" filled in","",()->records.open(entry,brief.kind,brief));
-            Directory.Entry client=store.find(Directory.Kind.CLIENT,entry.get("client")); part(body,"Client",client==null?"Add":"Change",()->person(entry,Directory.Kind.CLIENT));
+            Directory.Entry client=store.find(Directory.Kind.CLIENT,entry.get("client")); part(body,"Client",client==null?"Add":"Change",edit?()->person(entry,Directory.Kind.CLIENT):null);
             if(client!=null) line(body,client.name(),about(client),"",()->into(entry,client));
-            for(Directory.Kind side:new Directory.Kind[]{Directory.Kind.CONSULTANT,Directory.Kind.CONTRACTOR}) { part(body,side.many,"Add",()->person(entry,side)); for(Directory.Entry one:store.with(entry)) if(one.kind==side) line(body,one.name(),join(one.get("trade"),one.get("phone")),"",()->into(entry,one)); }
+            for(Directory.Kind side:new Directory.Kind[]{Directory.Kind.CONSULTANT,Directory.Kind.CONTRACTOR}) { part(body,side.many,"Add",edit?()->person(entry,side):null); for(Directory.Entry one:store.with(entry)) if(one.kind==side) line(body,one.name(),join(one.get("trade"),one.get("phone")),"",()->into(entry,one)); }
             } else if(group==Record.Group.WORK) { records(body,entry,all);
                 part(body,"Bye-laws","Add",()->laws.accept(entry,null)); List<ByloStore.Project> laws=checked.of(entry.id);
             for(ByloStore.Project one:laws) { ByloForm.Authority by=ByloForm.authority(one.values.getOrDefault("authority","")); line(body,one.name(),by==null?"No authority chosen":by.name,ByloForm.answer(one.values).ready()?"":"Not complete",()->this.laws.accept(entry,one)); }
@@ -98,7 +100,7 @@ final class DirectoryView extends LinearLayout {
             part(body,"Site measurements","Add",()->sites.open(entry.id,null,true)); List<SiteFile> sheets=measured.sheets(entry.id,store);
             for(SiteFile one:sheets) line(body,SiteView.title(one),(one.correction()?"Correction copy, ":"")+one.rows.size()+(one.rows.size()==1?" measurement":" measurements")+(Esti.state(activity,one).isEmpty()?"":" · "+Esti.state(activity,one)),Esti.of(one)?"":one.sent==0?"":"Sent",()->sites.open(entry.id,one,false)); bills(body,entry); }
         } else {
-            if(entry.kind!=Directory.Kind.CLIENT) fact(body,entry,entry.kind==Directory.Kind.CONSULTANT?"Discipline":"Trade","trade",80); fact(body,entry,"Phone","phone",24); fact(body,entry,"Email","email",120); fact(body,entry,"Address","address",200); fact(body,entry,"Notes","notes",500);
+            if(edit) fact(body,entry,"Name","name",120); if(entry.kind!=Directory.Kind.CLIENT) fact(body,entry,entry.kind==Directory.Kind.CONSULTANT?"Discipline":"Trade","trade",80); fact(body,entry,"Phone","phone",24); fact(body,entry,"Email","email",120); fact(body,entry,"Address","address",200); fact(body,entry,"Notes","notes",500);
             part(body,"Projects","",null); List<Directory.Entry> projects=store.projects(entry); for(Directory.Entry one:projects) line(body,one.name(),one.get("site"),one.get("stage"),()->into(entry,one));
         }
         addView(scroll(body),new LayoutParams(-1,0,1)); changed.run();
@@ -131,7 +133,7 @@ final class DirectoryView extends LinearLayout {
     private void again(Directory.Entry entry) { Directory.Entry now=store.find(entry.kind,entry.id); if(now==null) showAll(); else show(now); }
     private void keep(Directory.Entry entry) { store.save(entry); show(entry); }
     private void fact(LinearLayout body,Directory.Entry entry,String name,String key,int most) {
-        String value=entry.get(key); boolean tall=value.length()>26; line(body,name,tall?value:"",tall?"":value.isEmpty()?"Add":value,()->ask(entry,name,key,most));
+        boolean edit=editing.equals(entry.id); String value=entry.get(key); boolean tall=value.length()>26; line(body,name,tall?value:"",tall?"":!value.isEmpty()?value:edit?"Add":"Not filled in",edit?()->ask(entry,name,key,most):null);
     }
     private void ask(Directory.Entry entry,String name,String key,int most) {
         Popup.ask(activity,name,name,entry.get(key),"Save",most,typed->{

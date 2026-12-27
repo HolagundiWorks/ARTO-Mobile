@@ -55,36 +55,40 @@ final class RecordView extends LinearLayout {
     boolean place(String text) { String[] parts=text.split("\\|"); if(parts.length!=2) return false; Directory.Entry of=directory.find(Directory.Kind.PROJECT,parts[0]); Record one=store.find(parts[1]); if(of==null || one==null) return false; open(of,one); return true; }
 
     void reload() { if(open!=null && project!=null) { Record now=store.find(open.id); if(now!=null) open=now; draw(); } }
-    void open(Directory.Entry project,Record one) { this.project=project; Record now=store.find(one.id); open=now==null?one:now; scroll=null; draw(); show.run(); }
+    void open(Directory.Entry project,Record one) { if(!editing.equals(one.id)) editing=""; this.project=project; Record now=store.find(one.id); open=now==null?one:now; scroll=null; draw(); show.run(); }
 
     /** Begins one of a kind in a project. */
     void begin(Directory.Entry project,Record.Kind kind) {
         List<Record> there=store.of(project.id); Record made=store.begin(project.id,kind); made.set("number",Record.next(kind,there)); String today=LocalDate.now(PersonalData.HOSPET).toString();
-        if(kind.single()) { open(project,store.single(project.id,kind)); return; }
-        if(kind==Record.Kind.DAILY) { for(Record one:RecordStore.only(there,kind)) if(one.get("date").equals(today)) { open(project,one); return; } made.set("date",today); made.set("weather",weather.get()); store.save(made); open(project,made); return; }
+        if(kind.single()) { Record brief=store.single(project.id,kind); if(brief.facts.isEmpty()) fresh(project,brief); else open(project,brief); return; }
+        if(kind==Record.Kind.DAILY) { for(Record one:RecordStore.only(there,kind)) if(one.get("date").equals(today)) { open(project,one); return; } made.set("date",today); made.set("weather",weather.get()); store.save(made); fresh(project,made); return; }
         if(kind==Record.Kind.TIME || kind==Record.Kind.LETTER) made.set("date",today); if(kind==Record.Kind.TIME) made.set("who",Report.ME); if(kind==Record.Kind.DRAWING) made.set("discipline","Architecture");
-        if(kind==Record.Kind.PROPOSAL) { choose(activity,"Fee proposal for",ProposalText.SERVICES,"",at->{ made.title=at==ProposalText.SERVICES.length-1?"Services":ProposalText.SERVICES[at]; made.set("date",today); ProposalText.fill(made,at); store.save(made); open(project,made); }); return; }
+        if(kind==Record.Kind.PROPOSAL) { choose(activity,"Fee proposal for",ProposalText.SERVICES,"",at->{ made.title=at==ProposalText.SERVICES.length-1?"Services":ProposalText.SERVICES[at]; made.set("date",today); ProposalText.fill(made,at); store.save(made); fresh(project,made); }); return; }
         if(kind==Record.Kind.INVOICE) { bill(project,made,there); return; }
         name(project,made);
     }
-    private void name(Directory.Entry project,Record made) { Popup.ask(activity,"New "+made.kind.one,made.kind==Record.Kind.TIME?"What was done":made.kind==Record.Kind.LETTER?"Subject":made.kind==Record.Kind.LEVEL?"Level, such as Ground floor":"Name of the "+made.kind.one,"","Save",160,typed->{ if(typed.isEmpty()) return "Enter a name"; made.title=typed; store.save(made); open(project,made); return null; }); }
+    private void name(Directory.Entry project,Record made) { Popup.ask(activity,"New "+made.kind.one,made.kind==Record.Kind.TIME?"What was done":made.kind==Record.Kind.LETTER?"Subject":made.kind==Record.Kind.LEVEL?"Level, such as Ground floor":"Name of the "+made.kind.one,"","Save",160,typed->{ if(typed.isEmpty()) return "Enter a name"; made.title=typed; store.save(made); fresh(project,made); return null; }); }
     /** For a stage of an accepted proposal that no invoice was made for yet, or for something else. */
     private void bill(Directory.Entry project,Record made,List<Record> there) {
         LinearLayout list=column(activity); Dialog[] page={null}; Set<String> billed=new java.util.HashSet<>(); for(Record one:there) if(one.kind==Record.Kind.INVOICE && !one.status.equals("Cancelled")) billed.add(one.get("stage")); int found=0;
         for(Record one:RecordStore.only(there,Record.Kind.PROPOSAL)) if(one.status.equals("Accepted")) { List<BigDecimal> parts=Record.Fees.stages(one); for(int i=0;i<parts.size();i++) {
             String key=one.id+"/"+i,stage=one.lines.get(i).getOrDefault("name",""); if(billed.contains(key)) continue; BigDecimal part=parts.get(i); found++;
-            line(activity,list,stage,one.title,Record.Fees.money(part),()->{ page[0].dismiss(); made.title=stage; made.set("stage",key); made.set("amount",part.toPlainString()); store.save(made); open(project,made); }); } }
+            line(activity,list,stage,one.title,Record.Fees.money(part),()->{ page[0].dismiss(); made.title=stage; made.set("stage",key); made.set("amount",part.toPlainString()); store.save(made); fresh(project,made); }); } }
         if(found==0) { name(project,made); return; } line(activity,list,"Something else","","",()->{ page[0].dismiss(); name(project,made); }); page[0]=Popup.page(activity,"Invoice for",scroll(activity,list),Popup.close("Cancel"));
     }
 
+    /** The record whose details may be changed: Edit opens them, and Done or leaving it shuts them. What is listed in it can always be added to. */
+    private String editing="";
+    private void fresh(Directory.Entry project,Record made) { editing=made.id; open(project,made); }
     private void keep() { store.save(open); draw(); }
     private void draw() {
         int at=scroll==null?0:scroll.getScrollY(); removeAllViews(); LocalDate today=LocalDate.now(PersonalData.HOSPET); Record.Kind kind=open.kind; LinearLayout body=column(activity),head=row(); head.setMinimumHeight(dp(Md.TOUCH));
         TextView name=Popup.text(activity,kind.single()?project.name():open.title.isEmpty()?open.name():open.title,Type.HEADLINE,Md.ON_SURFACE); Md.face(name,600); name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END); Md.heading(name); head.addView(name,new LayoutParams(0,-2,1));
-        if(!kind.single() && !kind.dated()) tool(head,"ic_edit","Change the name",()->Popup.ask(activity,"Name","Name",open.title,"Save",160,typed->{ if(typed.isEmpty()) return "Enter a name"; open.title=typed; keep(); return null; }));
+        boolean edit=editing.equals(open.id); tool(head,edit?"ic_check":"ic_edit",edit?"Done":"Edit details",()->{ editing=edit?"":open.id; draw(); });
         if(!open.facts.isEmpty() || !open.lines.isEmpty()) tool(head,"ic_share","Share PDF",this::share); if(!kind.single()) tool(head,"ic_trash","Delete",()->Popup.confirm(activity,"Delete this "+kind.title().toLowerCase(Locale.ENGLISH).replace("(rfi)","").trim()+"?",kind==Record.Kind.TASK?"It goes out of Tasks too.":"It cannot be brought back. PDFs made of it stay.","Keep","Delete",()->{ store.delete(open); leave.run(); }));
         LayoutParams edge=new LayoutParams(-1,-2); edge.setMargins(0,0,-dp(Md.EDGE),0); addView(head,edge); body.addView(rule(activity),new LayoutParams(-1,dp(1)));
         if(!kind.statuses().isEmpty()) { TextView end=line(activity,body,"Status","",open.late(today)?open.state()+", late":open.state(),this::step); if(end!=null) end.setTextColor(open.late(today)?Md.ERROR:Md.PRIMARY); }
+        if(edit && !kind.single() && !kind.dated()) line(activity,body,"Name",open.title.length()>24?open.title:"",open.title.length()>24?"":open.title,()->Popup.ask(activity,"Name","Name",open.title,"Save",160,typed->{ if(typed.isEmpty()) return "Enter a name"; open.title=typed; keep(); return null; }));
         for(Record.Field field:kind.fields) {
             if(kind==Record.Kind.PROPOSAL && (field.key.equals("quantity") && open.get("basis").equals(Record.Fees.LUMP) || field.key.equals("area") && !open.get("basis").equals(Record.Fees.AREA))) continue;
             fact(body,field,open.facts,this::keep);
@@ -120,11 +124,12 @@ final class RecordView extends LinearLayout {
             case NUMBER: case MONEY: ask=()->MeasureEditor.sizes(activity,field.name,false,new String[]{"",value,"","",""},null,field.name,cells->{ BigDecimal worked; try { worked=Measurement.count(cells[1]); } catch(IllegalArgumentException | ArithmeticException unfinished) { return; } if(worked!=null && worked.signum()<0) { Md.toast(front,"It cannot be less than nothing"); return; } take.accept(worked==null?"":plain(worked,field.type==Record.Type.MONEY?2:3)); }); break;
             default: ask=()->Popup.ask(activity,field.name,field.name,value,"Save",200,typed->{ take.accept(typed); return null; });
         }
-        TextView end=line(activity,body,field.name,tall?shown:"",tall?"":shown.isEmpty()?"Add":shown,ask); if(end!=null && field.key.equals("priority") && value.equals("Critical")) end.setTextColor(Md.ERROR);
+        boolean read=facts==open.facts && !editing.equals(open.id); if(read && !(tall && field.type==Record.Type.TEXT) && (field.type!=Record.Type.FILE || value.isEmpty())) ask=null; else if(read && field.type==Record.Type.TEXT) ask=()->Popup.page(activity,field.name,scroll(activity,Popup.text(activity,shown,Type.BODY,Md.ON_SURFACE)),Popup.close("Close"));
+        TextView end=line(activity,body,field.name,tall?shown:"",tall?"":!shown.isEmpty()?shown:read?"Not filled in":"Add",ask); if(end!=null && field.key.equals("priority") && value.equals("Critical")) end.setTextColor(Md.ERROR);
         // The start of a long text is enough to know it by; a tap shows all of it.
         if(field.type==Record.Type.TEXT && tall) { TextView words=(TextView)((LinearLayout)((LinearLayout)body.getChildAt(body.getChildCount()-2)).getChildAt(0)).getChildAt(1); words.setMaxLines(3); words.setEllipsize(android.text.TextUtils.TruncateAt.END); }
         // A day or a file has nothing to empty it with, so it is taken out here.
-        if((field.type==Record.Type.DATE || field.type==Record.Type.FILE) && !value.isEmpty()) { LinearLayout whole=(LinearLayout)body.getChildAt(body.getChildCount()-2); LayoutParams size=new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH)); size.setMargins(0,-dp(4),-dp(Md.EDGE),-dp(4)); whole.addView(Popup.icon(activity,"ic_close","Take out "+field.name.toLowerCase(Locale.ENGLISH),()->take.accept("")),size); }
+        if(!read && (field.type==Record.Type.DATE || field.type==Record.Type.FILE) && !value.isEmpty()) { LinearLayout whole=(LinearLayout)body.getChildAt(body.getChildCount()-2); LayoutParams size=new LayoutParams(dp(Md.TOUCH),dp(Md.TOUCH)); size.setMargins(0,-dp(4),-dp(Md.EDGE),-dp(4)); whole.addView(Popup.icon(activity,"ic_close","Take out "+field.name.toLowerCase(Locale.ENGLISH),()->take.accept("")),size); }
     }
     private static String plain(BigDecimal value,int places) { BigDecimal cut=value.setScale(places,java.math.RoundingMode.HALF_UP).stripTrailingZeros(); return (cut.scale()<0?cut.setScale(0):cut).toPlainString(); }
     private String shown(Record.Field field,String value) { return shown(field,value,"Me"); }

@@ -102,6 +102,7 @@ final class Esti {
             }
             if(count==0) return "Nothing is measured yet"; String today=LocalDate.now(PersonalData.HOSPET).toString();
             JSONArray details=new JSONArray(); detail(details,"Contractor",file.get("contractor")); detail(details,"Measurements",count+" in "+items.length()+(items.length()==1?" item":" items")); detail(details,"Amount on site",Record.Fees.money(all));
+            Seal tag=file.latest(); BillCode code=Site.code("ARTO",SiteCode.title(file),SiteCode.lines(file,Site.phone(),Site.model())); detail(details,"GPS tag",tag==null?"None":tag.about()+", "+file.sealed()+" of "+count+" on site"); if(file.saved!=0) detail(details,"Last saved on the phone",BillCode.time(file.saved)); if(code!=null) { detail(details,"Measured on",code.get("Measured")); detail(details,"Phone",code.phone); }
             JSONObject content=content(file.name.isEmpty()?"Running bill":file.name,"Sent",today,new ArrayList<>(),details,"",new JSONObject().put("Contractor",file.get("contractor")).put("AgreementVersion",text(agreement,"Version")).put("BillDate",today).put("Items",items));
             store(context).edit().putString(ONE+OUT+file.sheet,known(store(context),OUT+file.sheet).put("sent","").toString()).putString(OUT+file.sheet,new JSONObject().put("project",file.get("id").replaceFirst("^esti-","")).put("content",content).put("status","Waiting to be sent").toString()).apply(); return "";
         } catch(JSONException impossible) { throw new IllegalStateException(impossible); }
